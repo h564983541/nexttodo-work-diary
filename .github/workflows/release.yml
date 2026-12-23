@@ -1,0 +1,39 @@
+# A Release for each tag such as v1.2.0, with the plugin's package: NextTodo installs and updates plugins from
+# them. The tag's message is what is new, which NextTodo shows.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: release-${{ github.ref }}
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      # Checkout leaves the tag without its message.
+      - run: git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: The tag is plugin.json's version
+        run: test "$GITHUB_REF_NAME" = "v$(node -p 'require("./plugin.json").version')"
+      - name: LICENSE has the author's name
+        run: |
+          if grep -qsF -e '[year]' -e '[your name]' LICENSE; then
+            echo "::error file=LICENSE::LICENSE 里的 [year] 和 [your name] 要换成年份和你的名字 / Put the year and your name in LICENSE"
+            exit 1
+          fi
+      - run: npm run build
+      - run: npm run check
+      - run: gh release create "$GITHUB_REF_NAME" dist/plugin.zip --verify-tag --notes-from-tag
+        env:
+          GH_TOKEN: ${{ github.token }}
