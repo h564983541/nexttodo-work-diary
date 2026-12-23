@@ -1,0 +1,12 @@
+#app { margin: var(--nt-space); display: flex; flex-direction: column; gap: var(--nt-space); }
+.statsRow { display: flex; gap: var(--nt-space); }
+.stat { flex: 1; text-align: center; padding: 14px 4px 12px; background: var(--nt-group); border-radius: var(--nt-radius); box-shadow: var(--nt-card-edge); }
+.stat .num { font-size: 1.7em; font-weight: 700; line-height: 1.15; color: var(--nt-primary); }
+.stat .cap { font-size: .82em; color: var(--nt-text-variant); margin-top: 2px; }
+.bar { display: flex; align-items: center; gap: 2px; padding: 6px 8px 0; }
+.bar .date { font-size: 1.12em; font-weight: 700; background: none; border: none; color: var(--nt-text); cursor: pointer; padding: 8px 2px; }
+.spacer { flex: 1; }
+.saved { color: var(--nt-text-variant); font-size: .85em; margin-right: 6px; }
+#text { width: 100%; box-sizing: border-box; resize: vertical; min-height: 220px; border: none; outline: none; background: transparent; padding: 10px 14px; line-height: 1.75; font-size: 1.02em; }
+.actions { display: flex; padding: 0 10px 12px; }
+.actions nt-button { flex: 1; }
