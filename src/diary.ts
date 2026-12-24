@@ -63,6 +63,9 @@ export function streak(dates: string[]): number {
 
 /** 今天的天气，如「北京 阴 -6~1°C」；uapis.cn 按 IP 定位城市，不需要定位权限；拿不到返回空串。 */
 export async function todayWeather(): Promise<string> {
+  const cacheKey = `weather:${todayStr()}`;
+  const cached = (await nt.storage.get(cacheKey)) as { text?: string } | undefined;
+  if (cached?.text) return cached.text;
   try {
     const res = await fetch("https://uapis.cn/api/v1/misc/weather?forecast=true", { signal: AbortSignal.timeout(4000) });
     if (!res.ok) return "";
@@ -71,7 +74,9 @@ export async function todayWeather(): Promise<string> {
     const name = typeof data?.weather === "string" ? data.weather : "";
     const hi = data?.temp_max, lo = data?.temp_min;
     const temp = hi != null && lo != null ? ` ${Math.round(lo)}~${Math.round(hi)}°C` : "";
-    return [city, name].filter(Boolean).join(" ") + temp;
+    const text = [city, name].filter(Boolean).join(" ") + temp;
+    if (text) await nt.storage.set(cacheKey, { text });
+    return text;
   } catch {
     return "";
   }
