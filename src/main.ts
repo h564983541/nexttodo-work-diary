@@ -58,16 +58,42 @@ async function open(day: string) {
   date = day;
   entry = await loadEntry(date);
   if (token !== openToken) return;
-  if (date === todayStr() && !entry.text.trim()) {
-    const weather = await todayWeather();
-    if (token !== openToken) return;
-    entry.text = headerLine(date, weather) + "\n";
-  }
+  const freshToday = date === todayStr() && !entry.text.trim();
+  if (freshToday) entry.text = headerLine(date, "") + "\n";
   area.value = entry.text;
   const label = await nt.format.date(date);
+  if (token !== openToken) return;
   app.querySelector("#dateBtn")!.textContent = date === todayStr() ? `${label} · ${t("今天", "Today")}` : label;
   app.querySelector("#saved")!.textContent = "";
   drawHistory();
+  // 天气慢慢查，不挡着写：先填日期，用户立刻能写；天气到了只补开头那一行。
+  if (freshToday) void fillWeather(day, token);
+}
+
+async function fillWeather(day: string, token: number) {
+  const weather = await todayWeather();
+  if (!weather || token !== openToken || date !== day) return;
+  const plain = headerLine(day, "");
+  const lines = entry.text.split("\n");
+  let delta: number;
+  if (lines[0] === plain) {
+    lines[0] = headerLine(day, weather);
+    delta = lines[0].length - plain.length;
+  } else if (lines[0].startsWith(plain + " ")) {
+    return; // 开头那行已经有天气（或用户自己改过），不动它
+  } else {
+    lines.unshift(headerLine(day, weather));
+    delta = lines[0].length + 1;
+  }
+  const start = area.selectionStart, end = area.selectionEnd;
+  entry.text = lines.join("\n");
+  area.value = entry.text;
+  // 光标在开头行之后就跟着往后挪，正在写的位置不跳
+  if (start > plain.length) area.setSelectionRange(start + delta, end + delta);
+  if (hasContent(entry)) {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => void flush(), 800);
+  }
 }
 
 function drawStats() {
