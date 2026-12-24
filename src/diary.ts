@@ -61,32 +61,17 @@ export function streak(dates: string[]): number {
   return n;
 }
 
-const WEATHER: Record<number, string> = {
-  0: "晴", 1: "晴间多云", 2: "多云", 3: "阴", 45: "雾", 48: "雾凇",
-  51: "毛毛雨", 53: "毛毛雨", 55: "毛毛雨", 56: "冻雨", 57: "冻雨",
-  61: "小雨", 63: "中雨", 65: "大雨", 66: "冻雨", 67: "冻雨",
-  71: "小雪", 73: "中雪", 75: "大雪", 77: "雪粒",
-  80: "阵雨", 81: "阵雨", 82: "暴雨", 85: "阵雪", 86: "阵雪",
-  95: "雷阵雨", 96: "雷阵雨伴冰雹", 99: "雷阵雨伴冰雹",
-};
-
-/** 今天的天气，如「晴 2~9°C」；拿不到（没定位/没网）返回空串。 */
+/** 今天的天气，如「北京 阴 -6~1°C」；uapis.cn 按 IP 定位城市，不需要定位权限；拿不到返回空串。 */
 export async function todayWeather(): Promise<string> {
   try {
-    const loc = await Promise.race([
-      nt.device.location(),
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), 4000)),
-    ]);
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
+    const res = await fetch("https://uapis.cn/api/v1/misc/weather?forecast=true", { signal: AbortSignal.timeout(4000) });
     if (!res.ok) return "";
     const data = await res.json();
-    const code = data?.daily?.weather_code?.[0];
-    const hi = data?.daily?.temperature_2m_max?.[0];
-    const lo = data?.daily?.temperature_2m_min?.[0];
-    const name = WEATHER[code] ?? "";
-    if (!name || hi == null || lo == null) return name;
-    return `${name} ${Math.round(lo)}~${Math.round(hi)}°C`;
+    const city = typeof data?.city === "string" ? data.city : "";
+    const name = typeof data?.weather === "string" ? data.weather : "";
+    const hi = data?.temp_max, lo = data?.temp_min;
+    const temp = hi != null && lo != null ? ` ${Math.round(lo)}~${Math.round(hi)}°C` : "";
+    return [city, name].filter(Boolean).join(" ") + temp;
   } catch {
     return "";
   }
