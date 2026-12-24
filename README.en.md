@@ -12,4 +12,4 @@ AI agents can read and write entries via write_diary, read_diary and list_diary.
 
 ## Permissions
 
-Reads tasks, folders and shares, only to find the day's completed tasks. Connects to uapis.cn only to fetch today's weather for the entry header; the city is located by IP, no location permission, nothing else is sent. Entries live in the plugin's own synced data, with a public read-only copy for plugins like Work reports.
+Reads tasks, folders and shares, only to find the day's completed tasks. Approximate location and api.open-meteo.com, nominatim.openstreetmap.org, uapis.cn, only to fetch today's weather and city for the entry header (about 1 km precision; uapis.cn by city name is the fallback). Location is never stored or sent elsewhere. Entries live in the plugin's own synced data, with a public read-only copy for plugins like Work reports.

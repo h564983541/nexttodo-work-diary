@@ -61,20 +61,77 @@ export function streak(dates: string[]): number {
   return n;
 }
 
-/** 今天的天气，如「北京 阴 -6~1°C」；uapis.cn 按 IP 定位城市，不需要定位权限；拿不到返回空串。 */
+const WEATHER: Record<number, string> = {
+  0: "晴", 1: "晴间多云", 2: "多云", 3: "阴", 45: "雾", 48: "雾凇",
+  51: "毛毛雨", 53: "毛毛雨", 55: "毛毛雨", 56: "冻雨", 57: "冻雨",
+  61: "小雨", 63: "中雨", 65: "大雨", 66: "冻雨", 67: "冻雨",
+  71: "小雪", 73: "中雪", 75: "大雪", 77: "雪粒",
+  80: "阵雨", 81: "阵雨", 82: "暴雨", 85: "阵雪", 86: "阵雪",
+  95: "雷阵雨", 96: "雷阵雨伴冰雹", 99: "雷阵雨伴冰雹",
+};
+
+async function fetchJson(url: string): Promise<any> {
+  const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
+  if (!res.ok) throw new Error(String(res.status));
+  return res.json();
+}
+
+/** 定位坐标反查城市名，如「焦作市」；拿不到返回空串。 */
+async function cityOf(lat: number, lon: number): Promise<string> {
+  try {
+    const data = await fetchJson(
+      `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&zoom=10&accept-language=zh`,
+    );
+    const a = data?.address ?? {};
+    return a.city || a.region || a.county || a.state || "";
+  } catch {
+    return "";
+  }
+}
+
+/** Open-Meteo 按坐标查天气，如「多云 -2~6°C」。 */
+async function weatherByCoords(lat: number, lon: number): Promise<string> {
+  const data = await fetchJson(
+    `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1`,
+  );
+  const name = WEATHER[data?.daily?.weather_code?.[0]] ?? "";
+  const hi = data?.daily?.temperature_2m_max?.[0];
+  const lo = data?.daily?.temperature_2m_min?.[0];
+  if (!name) return "";
+  return hi != null && lo != null ? `${name} ${Math.round(lo)}~${Math.round(hi)}°C` : name;
+}
+
+/** uapis.cn 按城市名查天气，如「多云 -2~6°C」。 */
+async function weatherByCity(city: string): Promise<string> {
+  const data = await fetchJson(
+    `https://uapis.cn/api/v1/misc/weather?city=${encodeURIComponent(city)}&forecast=true`,
+  );
+  const name = typeof data?.weather === "string" ? data.weather : "";
+  if (!name) return "";
+  const hi = data?.temp_max, lo = data?.temp_min;
+  return hi != null && lo != null ? `${name} ${Math.round(lo)}~${Math.round(hi)}°C` : name;
+}
+
+/**
+ * 今天的天气，如「焦作市 多云 -2~6°C」；同一天最多查一次（当天缓存）。
+ * 主：定位坐标 + Open-Meteo；读不出来时用定位到的城市查 uapis.cn。
+ */
 export async function todayWeather(): Promise<string> {
   const cacheKey = `weather:${todayStr()}`;
   const cached = (await nt.storage.get(cacheKey)) as { text?: string } | undefined;
   if (cached?.text) return cached.text;
   try {
-    const res = await fetch("https://uapis.cn/api/v1/misc/weather?forecast=true", { signal: AbortSignal.timeout(4000) });
-    if (!res.ok) return "";
-    const data = await res.json();
-    const city = typeof data?.city === "string" ? data.city : "";
-    const name = typeof data?.weather === "string" ? data.weather : "";
-    const hi = data?.temp_max, lo = data?.temp_min;
-    const temp = hi != null && lo != null ? ` ${Math.round(lo)}~${Math.round(hi)}°C` : "";
-    const text = [city, name].filter(Boolean).join(" ") + temp;
+    const loc = await Promise.race([
+      nt.device.location(),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), 4000)),
+    ]);
+    const [city, byCoords] = await Promise.all([
+      cityOf(loc.latitude, loc.longitude),
+      weatherByCoords(loc.latitude, loc.longitude).catch(() => ""),
+    ]);
+    let weather = byCoords;
+    if (!weather && city) weather = await weatherByCity(city).catch(() => "");
+    const text = [city, weather].filter(Boolean).join(" ");
     if (text) await nt.storage.set(cacheKey, { text });
     return text;
   } catch {
