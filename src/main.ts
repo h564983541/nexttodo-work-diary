@@ -22,9 +22,6 @@ app.innerHTML = `
       <nt-button id="prev" variant="text">‹</nt-button>
       <button id="dateBtn" class="date"></button>
       <nt-button id="next" variant="text">›</nt-button>
-      <span class="spacer"></span>
-      <span id="saved" class="saved"></span>
-      <nt-button id="todayBtn" variant="tonal"></nt-button>
     </div>
     <textarea id="text" rows="12"></textarea>
     <div class="actions"><nt-button id="fillDone" variant="tonal"></nt-button></div>
@@ -35,7 +32,6 @@ const area = app.querySelector<HTMLTextAreaElement>("#text")!;
 area.placeholder = t("今天干了什么…", "What did you do today…");
 area.addEventListener("input", () => {
   entry.text = area.value;
-  app.querySelector("#saved")!.textContent = t("保存中…", "Saving…");
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => void flush(), 800);
 });
@@ -45,7 +41,6 @@ async function flush() {
   const day = date, snapshot = { ...entry };
   await saveEntry(day, snapshot);
   dates = await listDates();
-  if (day === date) app.querySelector("#saved")!.textContent = hasContent(snapshot) ? t("已保存", "Saved") : "";
   drawStats();
   drawHistory();
 }
@@ -63,8 +58,7 @@ async function open(day: string) {
   area.value = entry.text;
   const label = await nt.format.date(date);
   if (token !== openToken) return;
-  app.querySelector("#dateBtn")!.textContent = date === todayStr() ? `${label} · ${t("今天", "Today")}` : label;
-  app.querySelector("#saved")!.textContent = "";
+  app.querySelector("#dateBtn")!.textContent = label;
   drawHistory();
   // 天气慢慢查，不挡着写：先填日期，用户立刻能写；天气到了只补开头那一行。
   if (freshToday) void fillWeather(day, token);
@@ -125,9 +119,6 @@ function drawHistory() {
 
 app.querySelector("#prev")!.addEventListener("click", () => void open(shiftDate(date, -1)));
 app.querySelector("#next")!.addEventListener("click", () => void open(shiftDate(date, 1)));
-const todayBtn = app.querySelector("#todayBtn")!;
-todayBtn.textContent = t("今天", "Today");
-todayBtn.addEventListener("click", () => void open(todayStr()));
 app.querySelector("#dateBtn")!.addEventListener("click", async () => {
   const picked = await nt.ui.pickDate();
   if (picked) void open(picked);
