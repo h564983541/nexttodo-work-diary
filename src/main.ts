@@ -8,6 +8,10 @@ let date = todayStr();
 let entry: Entry = emptyEntry();
 let saveTimer = 0;
 let dates: string[] = [];
+// 显示的这一篇有没有未保存的改动。没改过就绝不保存：
+// 否则电脑上开着旧页面切日期，会把手机刚同步过来的内容盖掉。
+let dirty = false;
+let shownText = "";
 let openToken = 0;
 
 const app = document.querySelector<HTMLElement>("#app")!;
@@ -32,14 +36,20 @@ const area = app.querySelector<HTMLTextAreaElement>("#text")!;
 area.placeholder = t("今天干了什么…", "What did you do today…");
 area.addEventListener("input", () => {
   entry.text = area.value;
+  dirty = entry.text !== shownText;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => void flush(), 800);
 });
 
 async function flush() {
   clearTimeout(saveTimer);
+  if (!dirty) return;
   const day = date, snapshot = { ...entry };
   await saveEntry(day, snapshot);
+  if (date === day && entry.text === snapshot.text) {
+    shownText = snapshot.text;
+    dirty = false;
+  }
   dates = await listDates();
   drawStats();
   drawHistory();
@@ -48,13 +58,15 @@ async function flush() {
 async function open(day: string) {
   const token = ++openToken;
   clearTimeout(saveTimer);
-  if (day !== date) await saveEntry(date, entry);
+  if (dirty) await flush();
   if (token !== openToken) return;
   date = day;
   entry = await loadEntry(date);
   if (token !== openToken) return;
   const freshToday = date === todayStr() && !entry.text.trim();
   if (freshToday) entry.text = headerLine(date, "") + "\n";
+  shownText = entry.text;
+  dirty = false;
   area.value = entry.text;
   const label = await nt.format.date(date);
   if (token !== openToken) return;
@@ -85,6 +97,7 @@ async function fillWeather(day: string, token: number) {
   // 光标在开头行之后就跟着往后挪，正在写的位置不跳
   if (start > plain.length) area.setSelectionRange(start + delta, end + delta);
   if (hasContent(entry)) {
+    dirty = entry.text !== shownText;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => void flush(), 800);
   }
@@ -150,6 +163,20 @@ nt.on("data", () => {
     dates = await listDates();
     drawStats();
     drawHistory();
+    // 其他设备写了正在显示的这一篇：没未保存改动时重新读出来显示，
+    // 免得页面上留着旧内容。正在写（dirty）时不动，免得冲掉输入。
+    if (dirty) return;
+    const day = date, before = entry.text;
+    const fresh = await loadEntry(day);
+    if (dirty || date !== day || entry.text !== before) return;
+    let text = fresh.text;
+    if (day === todayStr() && !text.trim()) text = headerLine(day, "") + "\n";
+    if (text === entry.text) return;
+    openToken++; // 取消还没回来的天气填充，免得它往同步过来的内容上加行
+    entry = { ...fresh, text };
+    shownText = text;
+    dirty = false;
+    area.value = text;
   })();
 });
 
