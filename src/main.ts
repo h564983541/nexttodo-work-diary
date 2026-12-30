@@ -169,6 +169,10 @@ nt.on("data", () => {
     const day = date, before = entry.text;
     const fresh = await loadEntry(day);
     if (dirty || date !== day || entry.text !== before) return;
+    // 存储里这一篇是空的、页面上也只有自动填的日期天气行（还没写正文）：
+    // 直接返回不重写，免得把刚填上的天气冲掉。插件自己存天气缓存
+    // 也会触发 data 事件，正好会走进这里。
+    if (!fresh.text.trim() && !hasContent(entry)) return;
     let text = fresh.text;
     if (day === todayStr() && !text.trim()) text = headerLine(day, "") + "\n";
     if (text === entry.text) return;
